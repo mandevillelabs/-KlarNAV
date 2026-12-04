@@ -1,0 +1,50 @@
+# Local full stack: docker compose up --build
+# Requires ANTHROPIC_API_KEY in the shell or in a root .env file.
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: klarnav
+      POSTGRES_PASSWORD: klarnav
+      POSTGRES_DB: klarnav
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/001_schema.sql:ro
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U klarnav"]
+      interval: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      DATABASE_URL: postgresql+psycopg://klarnav:klarnav@db:5432/klarnav
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?Set ANTHROPIC_API_KEY}
+      CLAUDE_MODEL: ${CLAUDE_MODEL:-claude-opus-5-5}
+      CLAUDE_EFFORT: ${CLAUDE_EFFORT:-high}
+      CLAUDE_FALLBACKS: ${CLAUDE_FALLBACKS:-default}
+      CORS_ORIGINS: http://localhost:3000
+      CASE_RETENTION_DAYS: ${CASE_RETENTION_DAYS:-30}
+      STORE_ORIGINAL_FILES: "false"
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8000
+    depends_on:
+      - backend
+    ports:
+      - "3000:3000"
+
+volumes:
+  pgdata:
